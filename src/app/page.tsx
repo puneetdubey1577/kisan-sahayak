@@ -9,6 +9,11 @@ import { DiagnosisSkeleton } from "@/components/DiagnosisSkeleton";
 import { HeaderBar } from "@/components/HeaderBar";
 import { HistoryDrawer } from "@/components/HistoryDrawer";
 import {
+  clearSession,
+  getStoredSession,
+  type KisanUserSession,
+} from "@/lib/auth";
+import {
   compressImageFile,
   createThumbnailDataUrl,
   urlToCompressedDataUrl,
@@ -61,6 +66,7 @@ export default function HomePage() {
 
   const [history, setHistory] = useState<DiagnosisHistoryItem[]>([]);
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
+  const [user, setUser] = useState<KisanUserSession | null>(null);
 
   const persistHistory = useCallback((items: DiagnosisHistoryItem[]) => {
     const trimmed = items.slice(0, MAX_HISTORY_ITEMS);
@@ -130,6 +136,7 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
+    setUser(getStoredSession());
     try {
       const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
       if (saved) {
@@ -143,6 +150,11 @@ export default function HomePage() {
     }
     void loadWeatherWithGeolocation();
   }, [loadWeatherWithGeolocation]);
+
+  const handleLogout = () => {
+    clearSession();
+    setUser(null);
+  };
 
   const handleImageFileSelected = async (file: File) => {
     setDiagnosisError(null);
@@ -374,6 +386,8 @@ export default function HomePage() {
         onRefreshLocation={() => void loadWeatherWithGeolocation()}
         historyCount={history.length}
         onOpenHistory={() => setHistoryOpen(true)}
+        user={user}
+        onLogout={handleLogout}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">
