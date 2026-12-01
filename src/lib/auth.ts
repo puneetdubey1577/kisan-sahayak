@@ -6,6 +6,11 @@ export interface KisanUserSession {
 
 export const AUTH_STORAGE_KEY = "kisan-sahayak-user-v1";
 
+export function getHistoryStorageKey(phone?: string | null): string {
+  const clean = phone ? normalizeIndianMobile(phone) : "";
+  return clean.length === 10 ? `kisan_history_${clean}` : "kisan_history_guest";
+}
+
 export function normalizeIndianMobile(raw: string): string {
   const digits = raw.replace(/\D/g, "");
   if (digits.length === 12 && digits.startsWith("91")) {

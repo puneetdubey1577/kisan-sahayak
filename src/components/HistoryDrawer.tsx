@@ -1,12 +1,14 @@
 "use client";
 
 import { Clock, History, Trash2, X } from "lucide-react";
+import { formatIndianMobile, type KisanUserSession } from "@/lib/auth";
 import type { DiagnosisHistoryItem } from "@/types/diagnosis";
 
 interface HistoryDrawerProps {
   isOpen: boolean;
   items: DiagnosisHistoryItem[];
   activeId: string | null;
+  user: KisanUserSession | null;
   onClose: () => void;
   onSelect: (item: DiagnosisHistoryItem) => void;
   onDelete: (id: string) => void;
@@ -23,12 +25,20 @@ export function HistoryDrawer({
   isOpen,
   items,
   activeId,
+  user,
   onClose,
   onSelect,
   onDelete,
   onClearAll,
 }: HistoryDrawerProps) {
   if (!isOpen) return null;
+
+  const historyTitle = user
+    ? `History for ${formatIndianMobile(user.phone)}`
+    : "Guest History";
+  const historySubtitle = user
+    ? `${user.name} · Saved locally (${items.length})`
+    : `Saved locally on this device (${items.length})`;
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end">
@@ -43,12 +53,10 @@ export function HistoryDrawer({
       <aside className="relative z-10 flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2">
-            <History className="h-5 w-5 text-emerald-600" />
+            <History className="h-5 w-5 shrink-0 text-emerald-600" />
             <div>
-              <h2 className="text-base font-bold text-slate-900">Diagnosis History</h2>
-              <p className="text-xs text-slate-500">
-                Saved locally on this device ({items.length})
-              </p>
+              <h2 className="text-base font-bold text-slate-900">{historyTitle}</h2>
+              <p className="text-xs text-slate-500">{historySubtitle}</p>
             </div>
           </div>
 

@@ -10,6 +10,7 @@ import { HeaderBar } from "@/components/HeaderBar";
 import { HistoryDrawer } from "@/components/HistoryDrawer";
 import {
   clearSession,
+  getHistoryStorageKey,
   getStoredSession,
   type KisanUserSession,
 } from "@/lib/auth";
@@ -32,8 +33,20 @@ import type {
   WeatherData,
 } from "@/types/diagnosis";
 
-const HISTORY_STORAGE_KEY = "kisan-sahayak-history-v1";
 const MAX_HISTORY_ITEMS = 20;
+
+function readHistoryForPhone(phone?: string | null): DiagnosisHistoryItem[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const key = getHistoryStorageKey(phone);
+    const saved = localStorage.getItem(key);
+    if (!saved) return [];
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
 
 function generateId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -68,20 +81,25 @@ export default function HomePage() {
   const [historyOpen, setHistoryOpen] = useState<boolean>(false);
   const [user, setUser] = useState<KisanUserSession | null>(null);
 
-  const persistHistory = useCallback((items: DiagnosisHistoryItem[]) => {
-    const trimmed = items.slice(0, MAX_HISTORY_ITEMS);
-    setHistory(trimmed);
-    try {
-      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(trimmed));
-    } catch {
-      // If storage quota is tight, keep fewer items
+  const activeHistoryKey = getHistoryStorageKey(user?.phone);
+
+  const persistHistory = useCallback(
+    (items: DiagnosisHistoryItem[], targetKey: string = activeHistoryKey) => {
+      const trimmed = items.slice(0, MAX_HISTORY_ITEMS);
+      setHistory(trimmed);
       try {
-        localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(trimmed.slice(0, 8)));
+        localStorage.setItem(targetKey, JSON.stringify(trimmed));
       } catch {
-        // Ignore storage failure
+        // If storage quota is tight, keep fewer items
+        try {
+          localStorage.setItem(targetKey, JSON.stringify(trimmed.slice(0, 8)));
+        } catch {
+          // Ignore storage failure
+        }
       }
-    }
-  }, []);
+    },
+    [activeHistoryKey]
+  );
 
   const loadWeatherWithGeolocation = useCallback(async () => {
     setWeatherLoading(true);
@@ -136,24 +154,43 @@ export default function HomePage() {
   }, []);
 
   useEffect(() => {
-    setUser(getStoredSession());
-    try {
-      const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          setHistory(parsed);
+    const syncAuthAndHistory = () => {
+      const currentSession = getStoredSession();
+      setUser((prev) => {
+        const prevPhone = prev?.phone ?? null;
+        const nextPhone = currentSession?.phone ?? null;
+        if (prevPhone !== nextPhone) {
+          setActiveHistoryId(null);
+          setActiveDiagnosis(null);
+          setActiveInteractionId(undefined);
+          setChatMessages([]);
+          setHistory(readHistoryForPhone(nextPhone));
         }
-      }
-    } catch {
-      // Ignore malformed localStorage
-    }
+        return currentSession;
+      });
+    };
+
+    const initialSession = getStoredSession();
+    setUser(initialSession);
+    setHistory(readHistoryForPhone(initialSession?.phone));
     void loadWeatherWithGeolocation();
+
+    window.addEventListener("storage", syncAuthAndHistory);
+    window.addEventListener("focus", syncAuthAndHistory);
+    return () => {
+      window.removeEventListener("storage", syncAuthAndHistory);
+      window.removeEventListener("focus", syncAuthAndHistory);
+    };
   }, [loadWeatherWithGeolocation]);
 
   const handleLogout = () => {
     clearSession();
     setUser(null);
+    setActiveHistoryId(null);
+    setActiveDiagnosis(null);
+    setActiveInteractionId(undefined);
+    setChatMessages([]);
+    setHistory(readHistoryForPhone(null));
   };
 
   const handleImageFileSelected = async (file: File) => {
@@ -515,6 +552,7 @@ export default function HomePage() {
         isOpen={historyOpen}
         items={history}
         activeId={activeHistoryId}
+        user={user}
         onClose={() => setHistoryOpen(false)}
         onSelect={handleSelectHistory}
         onDelete={handleDeleteHistory}
